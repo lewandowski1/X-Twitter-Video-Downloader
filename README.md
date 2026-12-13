@@ -1,14 +1,16 @@
-# X/Twitter Media Downloader
+# X/Twitter Video Downloader
 
-A Chrome and Firefox extension that downloads the video of a post on X (Twitter) as an **MP4**, an **MP3** or a **GIF**, from a small button on the post.
+A Chrome and Firefox extension that saves the videos and GIFs of posts on X (Twitter) as an **MP4**, a **GIF** or an **MP3**, from a small button on the video.
+
+It was called X/Twitter Media Downloader until version 1.3.3. That name lives on in its Firefox add-on ID, `x-twitter-media-downloader@nikma.xyz` (Mozilla never lets an ID change), and the website forwards the old page address, `/extensions/x-twitter-media-downloader/`, to the new one.
 
 ## Install
 
-**From the website:** [nikma.xyz](https://nikma.xyz/extensions/x-twitter-media-downloader/) has the zip for Chrome and the add-on for Firefox (signed by Mozilla, but not listed on Firefox Add-ons), with the steps.
+**From the website:** [nikma.xyz](https://nikma.xyz/extensions/x-twitter-video-downloader/) has the zip for Chrome and the add-on for Firefox (signed by Mozilla, but not listed on Firefox Add-ons), with the steps.
 
 **Chrome, from this folder:** open `chrome://extensions`, turn on **Developer mode**, click **Load unpacked** and choose this folder. Reload any open X tabs.
 
-**Firefox (for trying out changes):** run `site\make-zip.ps1`, open `about:debugging#/runtime/this-firefox`, click **Load Temporary Add-on** and choose `store\x-twitter-media-downloader-firefox.zip`. It stays until Firefox is closed.
+**Firefox (for trying out changes):** run `site\make-zip.ps1`, open `about:debugging#/runtime/this-firefox`, click **Load Temporary Add-on** and choose `store\x-twitter-video-downloader-firefox.zip`. It stays until Firefox is closed.
 
 After changing the files, click the reload icon on its card in `chrome://extensions`, then reload the X tab.
 
@@ -44,7 +46,7 @@ Limits: MP3s of videos up to 20 minutes, because the whole sound is held in memo
 
 ## Download page
 
-`site/` holds what [nikma.xyz](https://nikma.xyz/extensions/x-twitter-media-downloader/) shows for the extension: the demo video (`demo.mp4`, with `poster.webp` as its first frame), a smaller copy for the extensions overview (`card.mp4`), the logo (`icon.png`), a still picture (`screenshot.webp`, not used by the pages) and the download, `x-twitter-media-downloader.zip`. The website copies them with `npm run sync` (see `../extensions-site/README.md`). After changing the extension, rebuild the zips:
+`site/` holds what [nikma.xyz](https://nikma.xyz/extensions/x-twitter-video-downloader/) shows for the extension: the demo video (`demo.mp4`, with `poster.webp` as its first frame), a smaller copy for the extensions overview (`card.mp4`), the logo (`icon.png`), a still picture (`screenshot.webp`, not used by the pages) and the download, `x-twitter-video-downloader.zip`. The website copies them with `npm run sync` (see `../extensions-site/README.md`). After changing the extension, rebuild the zips:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File site\make-zip.ps1
@@ -52,7 +54,7 @@ powershell -ExecutionPolicy Bypass -File site\make-zip.ps1
 
 It writes the website's zip (the files in a folder, for **Load unpacked** after unzipping) and `store\`'s zips for the Chrome Web Store and Firefox Add-ons.
 
-The Firefox download, `site/x-twitter-media-downloader.xpi`, is the Firefox zip signed by Mozilla. For a new version, raise `version` in `manifest.json` (Mozilla signs each version once), rebuild the zips, then in `../extensions-site` run `npm run firefox -- x-twitter-media-downloader`, which has it signed and saves the `.xpi` here, and `npm run sync`. Firefox doesn't update it by itself: people install the new one from the website.
+The Firefox download, `site/x-twitter-video-downloader.xpi`, is the Firefox zip signed by Mozilla. For a new version, raise `version` in `manifest.json` (Mozilla signs each version once), rebuild the zips, then in `../extensions-site` run `npm run firefox -- x-twitter-video-downloader`, which has it signed and saves the `.xpi` here, and `npm run sync`. Firefox doesn't update it by itself: people install the new one from the website.
 
 The zips and the `.xpi` are built files, so they aren't in git.
 

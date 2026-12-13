@@ -297,7 +297,7 @@
 
   async function openMenu(entry) {
     closeMenu();
-    if (cutOff()) return toast('X/Twitter Media Downloader was updated. Reload the page to use it.');
+    if (cutOff()) return toast('X/Twitter Video Downloader was updated. Reload the page to use it.');
     const root = el('div', `pms-menu${isDark() ? ' pms-dark' : ''}`);
     root.style.setProperty('--pms-page', pageColour());
     root.setAttribute('role', 'dialog');
@@ -475,7 +475,7 @@
     try {
       port = ext.runtime.connect({ name: 'save' });
     } catch {
-      return toast('X/Twitter Media Downloader was updated. Reload the page to keep using it.');
+      return toast('X/Twitter Video Downloader was updated. Reload the page to keep using it.');
     }
     const { slot, button } = entry;
     let over = false;

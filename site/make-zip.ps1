@@ -1,9 +1,9 @@
 # Packs the extension three times. Run it again after changing the extension.
-#   site\x-twitter-media-downloader.zip           the website's download: the files in a folder named
-#                                                 x-twitter-media-downloader, ready for "Load unpacked"
+#   site\x-twitter-video-downloader.zip           the website's download: the files in a folder named
+#                                                 x-twitter-video-downloader, ready for "Load unpacked"
 #                                                 after unzipping
-#   store\x-twitter-media-downloader.zip          for the Chrome Web Store, which wants manifest.json at the top
-#   store\x-twitter-media-downloader-firefox.zip  for Firefox (addons.mozilla.org): the same, with Firefox's
+#   store\x-twitter-video-downloader.zip          for the Chrome Web Store, which wants manifest.json at the top
+#   store\x-twitter-video-downloader-firefox.zip  for Firefox (addons.mozilla.org): the same, with Firefox's
 #                                                 settings in manifest.json (see below)
 #
 #   powershell -ExecutionPolicy Bypass -File site\make-zip.ps1
@@ -11,7 +11,10 @@
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
 
-$name = 'x-twitter-media-downloader'
+$name = 'x-twitter-video-downloader'
+# The Firefox add-on's ID keeps the extension's first name (X/Twitter Media Downloader): Mozilla
+# never lets an ID change once the add-on exists.
+$geckoId = 'x-twitter-media-downloader@nikma.xyz'
 $root = Split-Path $PSScriptRoot -Parent
 # Everything in the extension folder except the website's files, the store zips and hidden files.
 $files = Get-ChildItem $root -Force | Where-Object { $_.Name -notin 'site', 'store' -and $_.Name -notlike '.*' } |
@@ -23,7 +26,7 @@ $files = Get-ChildItem $root -Force | Where-Object { $_.Name -notin 'site', 'sto
 $gecko = @"
   "browser_specific_settings": {
     "gecko": {
-      "id": "$name@nikma.xyz",
+      "id": "$geckoId",
       "strict_min_version": "140.0",
       "data_collection_permissions": { "required": ["none"] }
     }
