@@ -27,6 +27,7 @@ function showSettings() {
 ext.storage.sync.get(KEY).then((stored) => {
   settings = normalize(stored[KEY]);
   showSettings();
+  showSave();
 });
 for (const input of document.querySelectorAll('input[name="corner"], input[name="show"]')) {
   input.addEventListener('change', () => {
@@ -36,6 +37,46 @@ for (const input of document.querySelectorAll('input[name="corner"], input[name=
   });
 }
 showSettings();
+// ---------- where files go ----------
+
+const SAVE_HINTS = {
+  downloads: 'Files go straight to your Downloads folder.',
+  folder: 'Files go to this folder in your Downloads folder.',
+  ask: 'Your browser asks where to save each file, so you can pick any folder.',
+};
+
+function showSave() {
+  for (const input of document.querySelectorAll('input[name="save"]')) input.checked = settings.save === input.value;
+  $('folder-row').hidden = settings.save !== 'folder';
+  if (document.activeElement !== $('folder')) $('folder').value = settings.folder;
+  $('save-hint').textContent = SAVE_HINTS[settings.save];
+}
+
+function storeSave(change) {
+  settings = normalize({ ...settings, ...change });
+  ext.storage.sync.set({ [KEY]: settings });
+  showSave();
+}
+
+for (const input of document.querySelectorAll('input[name="save"]')) {
+  input.addEventListener('change', () => {
+    storeSave({ save: input.value });
+    if (input.value === 'folder') $('folder').focus();
+  });
+}
+// The name is cleaned as it's kept: an empty or unusable one goes back to the default.
+$('folder').addEventListener('change', () => {
+  storeSave({ folder: $('folder').value });
+  $('folder').value = settings.folder;
+});
+$('folder').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') $('folder').blur();
+});
+$('folder').addEventListener('blur', () => {
+  $('folder').value = settings.folder;
+});
+showSave();
+
 $('version').textContent = ext.runtime.getManifest().version;
 
 function show(state, status, hint = '') {

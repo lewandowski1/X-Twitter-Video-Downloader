@@ -1,9 +1,19 @@
-// Saves the files. MP4s are downloaded straight from X's video server. MP3s and GIFs are made on this
-// computer by convert.js, which needs a page: in Chrome an offscreen document (offscreen.html), in
-// Firefox this script's own background page.
+// Saves the files where the settings say: in the Downloads folder (the default), in a folder of the
+// user's in it, or wherever the user picks in the browser's Save As each time. MP4s are downloaded
+// straight from X's video server. MP3s and GIFs are made on this computer by convert.js, which needs a
+// page: in Chrome an offscreen document (offscreen.html), in Firefox this script's own background page.
 import { convert } from './convert.js';
+import './settings.js';
 
 const ext = globalThis.browser ?? globalThis.chrome;
+const SETTINGS = globalThis.PMS_SETTINGS;
+
+// Where this download goes: a folder of the user's in Downloads goes in front of the file's name.
+async function destination() {
+  const stored = await ext.storage.sync.get(SETTINGS.KEY).catch(() => ({}));
+  const { save, folder } = SETTINGS.normalize(stored[SETTINGS.KEY]);
+  return { ask: save === 'ask', prefix: save === 'folder' ? `${folder}/` : '' };
+}
 
 // ---------- checking what the page asks for ----------
 
@@ -21,11 +31,13 @@ function readJob(job) {
 
 // ---------- downloading a file ----------
 
-// Resolves when the file is on disk. `progress` gets 0 to 1 where the size is known.
-function download(url, filename, signal, progress) {
+// Resolves when the file is on disk. `progress` gets 0 to 1 where the size is known. With `saveAs`, the
+// browser asks where to save it first.
+function download(url, filename, signal, progress, saveAs = false) {
   return new Promise((resolve, reject) => {
     let id = null;
     let timer = null;
+    let seen = false;
     const end = (fn, value) => {
       clearInterval(timer);
       ext.downloads.onChanged.removeListener(changed);
@@ -48,13 +60,17 @@ function download(url, filename, signal, progress) {
     if (signal.aborted) return reject(cancelled());
     signal.addEventListener('abort', abort);
     ext.downloads.onChanged.addListener(changed);
-    ext.downloads.download({ url, filename, conflictAction: 'uniquify' }).then(
+    ext.downloads.download({ url, filename, conflictAction: 'uniquify', ...(saveAs && { saveAs: true }) }).then(
       (started) => {
         id = started;
         if (signal.aborted) return ext.downloads.cancel(id).catch(() => {});
         const look = async () => {
           const [item] = await ext.downloads.search({ id });
-          if (!item) return;
+          if (!item) {
+            if (seen) end(reject, cancelled()); // cleared from the browser's list, or Save As closed
+            return;
+          }
+          seen = true;
           if (item.state === 'complete') end(resolve); // before the listener knew its id
           else if (item.totalBytes > 0) progress?.(item.bytesReceived / item.totalBytes);
         };
@@ -122,10 +138,11 @@ async function convertHere(job, signal, progress) {
 }
 
 async function save(job, signal, progress) {
-  if (job.kind === 'mp4') return download(job.url, job.name, signal, progress);
+  const { ask, prefix } = await destination();
+  if (job.kind === 'mp4') return download(job.url, prefix + job.name, signal, progress, ask);
   const made = await (ext.offscreen ? convertOffscreen : convertHere)(job, signal, progress);
   try {
-    await download(made.url, job.name, signal);
+    await download(made.url, prefix + job.name, signal, null, ask);
   } finally {
     await made.release();
     if (made.id) {

@@ -19,11 +19,13 @@ After changing the files, click the reload icon on its card in `chrome://extensi
 Point at a video in a post: a save icon appears in its top-left corner (or the corner chosen in the toolbar panel). It sits over the video rather than among X's buttons, because X rearranges its action rows to fit and a button there made them flicker. Click it and choose:
 
 - **MP4**: **Original** is the largest that X has (X re-encodes every upload and doesn't keep the file itself), then **High** (when X has four sizes), **Medium** and **Low**. With fewer sizes there are fewer choices. Each shows its file size, from X's video server.
-- The toolbar panel sets the button's corner of the video, and whether it waits for the pointer (**On hover**, the default) or shows all the time (**Always**). They're kept in the browser's sync storage (`settings.js`).
+- The toolbar panel sets the button's corner of the video, whether it waits for the pointer (**On hover**, the default) or shows all the time (**Always**), and where files go (below). They're kept in the browser's sync storage (`settings.js`).
 - **MP3**: the sound, at 192 kbps, with its size worked out from the length. Not offered for GIFs, which have none.
 - **GIF**: up to 480 pixels wide, 600 high and 30 seconds long. Its size depends on the picture, so it isn't known before it's made.
 
-A ring around the icon shows the progress; click it to cancel. The file goes to the Downloads folder as `user-postid.mp4` and so on. A post with several videos lists them all, and so does one that quotes a post with videos.
+A ring around the icon shows the progress; click it to cancel. The file goes to the Downloads folder as `user-postid.mp4` and so on.
+
+**Where files go** is set under **Save to** in the toolbar panel: **Downloads** (the default), **A folder** in Downloads (named in the panel, "X Videos" unless changed), or **Ask each time**, where the browser's Save As asks for each file, so any folder works. A browser extension can't put files outside the Downloads folder without asking. A post with several videos lists them all, and so does one that quotes a post with videos.
 
 Click the toolbar icon to see whether it is running on the tab and found videos there. **Support the creator** opens the donate page on nikma.xyz (Ko-fi and crypto), **Visit creator website** opens nikma.xyz and **Contact the creator on X** opens @xnikma on X (all three are in `LINKS` in `popup.js`). Under **Something not working?**, **Copy details** copies how the page is built, as element names and counts only, for reporting a problem.
 

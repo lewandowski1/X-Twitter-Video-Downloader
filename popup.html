@@ -49,6 +49,20 @@
   </section>
 
   <section>
+    <h2>Save to</h2>
+    <div class="seg wide" role="radiogroup" aria-label="Save to">
+      <label><input type="radio" name="save" value="downloads"><span>Downloads</span></label>
+      <label><input type="radio" name="save" value="folder"><span>A folder</span></label>
+      <label><input type="radio" name="save" value="ask"><span>Ask each time</span></label>
+    </div>
+    <div class="folder" id="folder-row" hidden>
+      <label for="folder">Downloads ›</label>
+      <input id="folder" type="text" maxlength="60" spellcheck="false" autocomplete="off">
+    </div>
+    <p class="hint" id="save-hint"></p>
+  </section>
+
+  <section>
     <h2>Formats</h2>
     <dl>
       <div><dt>MP4</dt><dd>Original, high, medium or low, with sizes</dd></div>

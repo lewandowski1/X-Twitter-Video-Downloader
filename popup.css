@@ -243,6 +243,29 @@ dl div { display: flex; gap: 10px; }
 dt { width: 36px; color: var(--accent); font-weight: 700; }
 dd { margin: 0; }
 
+/* ---------- where files go ---------- */
+
+.seg.wide { display: flex; width: 100%; }
+.seg.wide label { flex: 1; }
+.seg.wide span { padding: 5px 4px; text-align: center; white-space: nowrap; }
+
+.folder { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+.folder[hidden] { display: none; }
+.folder label { color: var(--muted); white-space: nowrap; }
+.folder input {
+  flex: 1;
+  min-width: 0;
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--chip);
+  color: var(--fg);
+  font: inherit;
+}
+.folder input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+#save-hint { margin-top: 6px; }
+
 /* ---------- links ---------- */
 
 .links { display: grid; gap: 8px; }
