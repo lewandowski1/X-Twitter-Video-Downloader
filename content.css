@@ -38,6 +38,15 @@
   bottom: 56px;
 }
 
+/* In X's viewer it floats over the page; content.js keeps it at the video's corner. */
+.pms-slot.pms-viewer,
+[data-pms-corner] .pms-slot.pms-viewer {
+  position: fixed;
+  right: auto;
+  bottom: auto;
+  z-index: 2147482000;
+}
+
 .pms-slot .pms-button {
   --pms-part: 0;
   position: absolute;
@@ -81,6 +90,7 @@
 }
 
 .pms-spot:hover > .pms-slot .pms-button,
+.pms-slot.pms-near .pms-button,
 [data-pms-show="always"] .pms-slot .pms-button,
 .pms-slot.pms-open .pms-button,
 .pms-slot.pms-busy .pms-button,

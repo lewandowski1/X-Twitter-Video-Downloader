@@ -31,9 +31,11 @@
       const id = node.id_str ?? parent?.rest_id;
       if (id && (Array.isArray(media) || node.quoted_status_id_str)) {
         const videos = (Array.isArray(media) ? media : [])
-          .filter((m) => m?.video_info?.variants)
+          .map((m, i) => ({ ...m, at: i + 1 })) // its place in the post, as in /status/123/video/2
+          .filter((m) => m.video_info?.variants)
           .map((m) => ({
             type: m.type,
+            at: m.at,
             poster: m.media_url_https,
             original_info: { width: m.original_info?.width, height: m.original_info?.height },
             video_info: { duration_millis: m.video_info.duration_millis, variants: m.video_info.variants },

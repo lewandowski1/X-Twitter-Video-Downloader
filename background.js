@@ -217,8 +217,9 @@ async function lookup(id) {
   const tweet = await res.json();
   const videos = (t) =>
     (t?.mediaDetails ?? [])
+      .map((m, i) => ({ ...m, at: i + 1 }))
       .filter((m) => m.video_info?.variants)
-      .map((m) => ({ type: m.type, poster: m.media_url_https, original_info: m.original_info, video_info: m.video_info }));
+      .map((m) => ({ type: m.type, at: m.at, poster: m.media_url_https, original_info: m.original_info, video_info: m.video_info }));
   const quoted = tweet.quoted_tweet;
   return [
     [id, { videos: videos(tweet), quoted: quoted?.id_str ?? null }],

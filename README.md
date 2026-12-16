@@ -23,6 +23,8 @@ Point at a video in a post: a save icon appears in its top-left corner (or the c
 - **MP3**: the sound, at 192 kbps, with its size worked out from the length. Not offered for GIFs, which have none.
 - **GIF**: up to 480 pixels wide, 600 high and 30 seconds long. Its size depends on the picture, so it isn't known before it's made.
 
+It's there in X's full-screen viewer too (addresses ending in `/video/1`), where the menu opens on the video that's showing.
+
 A ring around the icon shows the progress; click it to cancel. The file goes to the Downloads folder as `user-postid.mp4` and so on.
 
 **Where files go** is set under **Save to** in the toolbar panel: **Downloads** (the default), **A folder** in Downloads (named in the panel, "X Videos" unless changed), or **Ask each time**, where the browser's Save As asks for each file, so any folder works. A browser extension can't put files outside the Downloads folder without asking. A post with several videos lists them all, and so does one that quotes a post with videos.
@@ -62,7 +64,7 @@ The zips and the `.xpi` are built files, so they aren't in git.
 
 ## If it breaks
 
-X changes its page from time to time. If the button goes missing, look at `identify()`, `videoSpot()` and the `article[data-testid="tweet"]` selector in `content.js`. If the menu finds no videos, look at `collect()` in `page.js`.
+X changes its page from time to time. If the button goes missing in the viewer, look at `viewerPlayer()` in `content.js`, which goes by the address and the largest video outside a post. Elsewhere, look at `identify()`, `videoSpot()` and the `article[data-testid="tweet"]` selector in `content.js`. If the menu finds no videos, look at `collect()` in `page.js`.
 
 ## License
 

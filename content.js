@@ -12,8 +12,10 @@
 
   // ---------- settings: where the button sits, and whether it waits for the pointer ----------
 
+  let settings = SETTINGS.normalize(null);
   function applySettings(saved) {
-    const { corner, show } = SETTINGS.normalize(saved);
+    settings = SETTINGS.normalize(saved);
+    const { corner, show } = settings;
     document.documentElement.dataset.pmsCorner = corner;
     document.documentElement.dataset.pmsShow = show;
   }
@@ -29,6 +31,8 @@
   ext.storage.onChanged.addListener((changes, area) => {
     if (area === 'sync' && changes[SETTINGS.KEY]) applySettings(changes[SETTINGS.KEY].newValue);
   });
+
+  const PLAYERS = '[data-testid="videoPlayer"], [data-testid="videoComponent"], video';
 
   // Post id -> { videos, quoted }, from what X itself loads (see page.js).
   const posts = new Map();
@@ -68,6 +72,7 @@
     const poster = String(m.poster ?? '');
     return {
       isGif: m.type === 'animated_gif',
+      at: Number(m.at) || 0, // its place among the post's photos and videos, from 1
       seconds: (Number(m.video_info.duration_millis) || 0) / 1000,
       poster: poster.startsWith('https://pbs.twimg.com/') ? poster : null,
       mp4s: unique,
@@ -215,6 +220,7 @@
 
   function makeButton(post) {
     const slot = el('div', 'pms-slot');
+    slot.dataset.pmsPost = post.id;
     const button = el('button', 'pms-button');
     button.type = 'button';
     button.append(svg(ICONS.save, 'pms-icon pms-save'), svg(ICONS.done, 'pms-icon pms-done'), svg(ICONS.stop, 'pms-icon pms-stop'), el('span', 'pms-ring'));
@@ -234,6 +240,100 @@
     });
     return entry;
   }
+
+  // ---------- X's viewer ----------
+
+  // At /user/status/123/video/1 the video fills the screen, with the replies beside it. It isn't inside
+  // a post there, so the address says which post it is. X lays its own controls over it, so this button
+  // floats over the page, at the corner of the video as it's drawn.
+  const VIEWER = /^\/([A-Za-z0-9_]{1,20})\/status\/(\d+)\/(?:video|photo)\/(\d+)/;
+  let viewer = null; // the viewer's button: an entry, with the player it's for
+  let pointer = null;
+
+  function viewerPlayer() {
+    let best = null;
+    let most = 0;
+    for (const node of document.querySelectorAll(PLAYERS)) {
+      if (node.closest('article')) continue;
+      const r = node.getBoundingClientRect();
+      const area = Math.max(0, Math.min(r.right, innerWidth) - Math.max(r.left, 0)) * Math.max(0, Math.min(r.bottom, innerHeight) - Math.max(r.top, 0));
+      // The video itself rather than the box around it, when both are there.
+      if (r.width >= 200 && (area > most * 1.02 || (area >= most * 0.5 && node.tagName === 'VIDEO' && best?.contains(node)))) {
+        most = area;
+        best = node;
+      }
+    }
+    return best;
+  }
+
+  // The video as it's drawn: a tall one in a wide box has empty room beside it.
+  function drawn(player) {
+    const r = player.getBoundingClientRect();
+    const { videoWidth: w, videoHeight: h } = player;
+    if (!w || !h || !/^(contain|scale-down)$/.test(getComputedStyle(player).objectFit)) return r;
+    const scale = Math.min(r.width / w, r.height / h);
+    return new DOMRect(r.left + (r.width - w * scale) / 2, r.top + (r.height - h * scale) / 2, w * scale, h * scale);
+  }
+
+  function updateViewer() {
+    const at = location.pathname.match(VIEWER);
+    const player = at && viewerPlayer();
+    if (viewer && (!player || viewer.id !== at[2])) {
+      if (menu?.entry === viewer) closeMenu();
+      viewer.slot.remove(); // a download under way goes on in the background
+      viewer = null;
+    }
+    if (!player) return;
+    if (!viewer) {
+      viewer = makeButton({ user: at[1] === 'i' ? 'post' : at[1], id: at[2] });
+      viewer.slot.classList.add('pms-main', 'pms-viewer');
+      document.body.append(viewer.slot);
+      lookUp(viewer.id);
+    }
+    viewer.player = player;
+    viewer.item = Number(at[3]);
+    placeViewer();
+  }
+
+  function placeViewer() {
+    if (!viewer?.player.isConnected) return;
+    const v = drawn(viewer.player);
+    const { corner } = settings;
+    const size = 34;
+    const down = corner.startsWith('top');
+    const x = Math.max(8, Math.min(corner.endsWith('right') ? v.right - size - 10 : v.left + 10, innerWidth - size - 8));
+    let y = Math.max(8, Math.min(down ? v.top + 10 : v.bottom - size - 56, innerHeight - size - 8));
+    // Clear of X's own buttons (close, show replies), which can be in the same corner.
+    for (let tries = 0; tries < 3; tries++) {
+      const other = controlAt(x, y, size);
+      if (!other) break;
+      y = down ? other.bottom + 8 : other.top - size - 8;
+    }
+    viewer.slot.style.left = `${Math.round(x)}px`;
+    viewer.slot.style.top = `${Math.round(y)}px`;
+    const on = pointer && pointer.x >= v.left && pointer.x <= v.right && pointer.y >= v.top && pointer.y <= v.bottom;
+    viewer.slot.classList.toggle('pms-near', Boolean(on) || viewer.slot.matches(':hover'));
+    if (menu?.entry === viewer) place();
+  }
+
+  // A small control of X's in this square, if any. (Its click area over the whole video isn't one.)
+  function controlAt(x, y, size) {
+    for (const [dx, dy] of [[0.5, 0.5], [0, 0], [1, 0], [0, 1], [1, 1]]) {
+      for (const node of document.elementsFromPoint(x + dx * size, y + dy * size)) {
+        const control = node.closest('.pms-slot, .pms-menu') ? null : node.closest('button, a[href], [role="button"]');
+        const r = control?.getBoundingClientRect();
+        if (r && r.width * r.height < 20000) return r;
+      }
+    }
+    return null;
+  }
+
+  document.addEventListener('pointermove', (e) => {
+    pointer = { x: e.clientX, y: e.clientY };
+    if (viewer) placeViewer();
+  }, { passive: true, capture: true });
+  // X resizes the video without adding or removing anything, e.g. when the replies are hidden.
+  const following = setInterval(() => viewer && updateViewer(), 400);
 
   function label(entry, text) {
     entry.button.setAttribute('aria-label', text);
@@ -323,7 +423,8 @@
       place();
       return;
     }
-    showVideo(entry, videos, 0);
+    // In the viewer, the one that's open; its number counts the post's photos too.
+    showVideo(entry, videos, Math.max(0, videos.findIndex((video) => entry.item && video.at === entry.item)));
     root.querySelector('.pms-option')?.focus({ preventScroll: true, focusVisible: false });
     loadSizes(videos.flatMap((video) => sizes(video).map(([, v]) => v.url))).then(() => {
       if (menu?.root === root) showSizes();
@@ -544,7 +645,6 @@
   // ---------- for the popup ----------
 
   let lastError = '';
-  const PLAYERS = '[data-testid="videoPlayer"], [data-testid="videoComponent"], video';
 
   // How X's page is built around the first video, as element names only: no text, names or numbers.
   function layout() {
@@ -571,6 +671,8 @@
       identified: articles().filter((a) => identify(a)).length,
       withRow: articles().filter((a) => actionRow(a)).length,
       inArticle: Boolean(article),
+      viewer: VIEWER.test(location.pathname),
+      outsidePosts: players.filter((p) => !p.closest('article')).map(name),
       around,
       rows: article ? all('[role="group"]', article).map((g) => all('button, a', g).map(name)) : [],
     };
@@ -594,7 +696,8 @@
   ext.runtime.onMessage.addListener((msg, sender, reply) => {
     if (msg?.type !== 'status') return undefined;
     pageScript().then((page) => {
-      const buttons = document.querySelectorAll('.pms-button').length;
+      // Posts, not buttons: the viewer has one for a post that's also behind it.
+      const buttons = new Set([...document.querySelectorAll('.pms-slot')].map((slot) => slot.dataset.pmsPost)).size;
       const onPost = /\/status\/\d+/.test(location.pathname);
       reply({
         buttons,
@@ -642,6 +745,11 @@
           lastError = String(err?.message ?? err); // one odd post shouldn't stop the others
         }
       }
+      try {
+        updateViewer();
+      } catch (err) {
+        lastError = String(err?.message ?? err);
+      }
       document.documentElement.classList.toggle('pms-on-dark', isDark());
       if (menu && !menu.entry.button.isConnected) closeMenu();
     }, 150);
@@ -655,6 +763,7 @@
   const alive = setInterval(() => {
     if (ext.runtime?.id) return;
     clearInterval(alive);
+    clearInterval(following);
     observer.disconnect();
     closeMenu();
     for (const leftover of document.querySelectorAll('.pms-slot')) leftover.remove();
