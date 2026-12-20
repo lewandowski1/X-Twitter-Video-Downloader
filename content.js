@@ -81,8 +81,11 @@
 
   function remember(id, post) {
     if (!/^\d+$/.test(id)) return;
+    const before = posts.get(id);
+    // A later answer that mentions the post without its videos doesn't make them unknown.
     const videos = (post?.videos ?? []).map(readVideo).filter(Boolean);
-    const quoted = /^\d+$/.test(post?.quoted ?? '') ? post.quoted : null;
+    if (!videos.length && before) videos.push(...before.videos);
+    const quoted = /^\d+$/.test(post?.quoted ?? '') ? post.quoted : before?.quoted ?? null;
     posts.delete(id); // so it counts as recent
     posts.set(id, { videos, quoted });
     if (posts.size > MAX_POSTS) posts.delete(posts.keys().next().value);
@@ -100,19 +103,67 @@
   const ask = (message) => Promise.resolve().then(() => ext.runtime.sendMessage(message));
   const cutOff = () => !ext.runtime?.id;
 
-  // Posts X's JSON didn't bring (loaded before the extension started, or kept from earlier) are
-  // asked of X's embed service, once each, as soon as the pointer reaches their video.
+  // Posts X's JSON didn't bring are read from the page itself (page.js), as soon as the pointer reaches
+  // their video: X's app for signed-in people shows a post's own page without loading the post. If that
+  // finds nothing, X's embed service is asked, once each (it refuses everything since December 2026).
   const lookups = new Map(); // post id -> promise
-  function lookUp(id) {
+  function lookUp(id, element, now = false) {
     if (videosOf(id).length) return Promise.resolve();
-    if (!lookups.has(id)) {
-      const asked = ask({ type: 'lookup', id }).then((answer) => {
-        for (const [pid, post] of answer?.posts ?? []) remember(String(pid), post);
-      });
-      asked.catch(() => lookups.delete(id)); // so a later click asks again
-      lookups.set(id, asked);
-    }
-    return lookups.get(id).catch(() => {});
+    return readPage(id, element, now).then(() => {
+      if (videosOf(id).length) return undefined;
+      if (!lookups.has(id)) {
+        const asked = ask({ type: 'lookup', id }).then((answer) => {
+          for (const [pid, post] of answer?.posts ?? []) remember(String(pid), post);
+        });
+        asked.catch(() => lookups.delete(id)); // so a later click asks again
+        lookups.set(id, asked);
+      }
+      return lookups.get(id).catch(() => {});
+    });
+  }
+
+  // Asks page.js to read the post's video from the page, around this element. At most every 1.5 s for a
+  // post, unless it's for a click.
+  const reads = new Map(); // post id -> { at, promise }
+  let lastRead = null; // page.js's account of the last read, for the popup's details
+  let readCount = 0;
+  function readPage(id, element, now) {
+    if (!element?.isConnected) return Promise.resolve();
+    const last = reads.get(id);
+    if (last && (!now || Date.now() - last.at < 300) && Date.now() - last.at < 1500) return last.promise;
+    const token = `${Date.now().toString(36)}-${++readCount}`;
+    element.setAttribute('data-pms-dig', token);
+    const promise = new Promise((resolve) => {
+      const finish = (report) => {
+        window.removeEventListener('message', heard);
+        clearTimeout(timer);
+        if (element.getAttribute('data-pms-dig') === token) element.removeAttribute('data-pms-dig');
+        lastRead = report;
+        resolve();
+      };
+      const heard = (e) => {
+        if (e.source !== window || e.data?.postMediaSaver !== 'dug' || e.data.token !== token) return;
+        const r = e.data.report ?? {};
+        finish({
+          fiber: Boolean(r.fiber),
+          fibers: Number(r.fibers) || 0,
+          foundAt: Number(r.foundAt ?? -1),
+          inside: Boolean(r.inside),
+          hasId: Boolean(r.hasId),
+          where: String(r.where ?? '').slice(0, 10),
+          paths: (Array.isArray(r.paths) ? r.paths : []).slice(0, 3).map((path) => String(path).replace(/[^\w.#]/g, '').slice(0, 200)),
+          src: String(r.src ?? '').slice(0, 10),
+          twimg: String(r.twimg ?? '').replace(/[^\w: ]/g, '').slice(0, 40),
+          error: r.error ? String(r.error).slice(0, 120) : undefined,
+          known: videosOf(id).length,
+        });
+      };
+      const timer = setTimeout(() => finish({ answered: false }), 1500);
+      window.addEventListener('message', heard);
+      window.postMessage({ postMediaSaver: 'dig', token, id }, location.origin);
+    });
+    reads.set(id, { at: Date.now(), promise });
+    return promise;
   }
 
   // The post's own videos, then those of the post it quotes (shown inside it).
@@ -150,15 +201,27 @@
     return node;
   }
 
-  // The post's own link is the one around its time. A quoted post sits in a role="link" block.
+  // The post's own link. X used to put a <time> in it; since December 2026 it can be the date as plain
+  // text ("15 Dec"). A video first posted by someone else adds a link to that post, with their picture,
+  // which mustn't win. A quoted post sits in a role="link" block.
   function identify(article) {
-    const links = [...article.querySelectorAll('a[href*="/status/"]')].filter((a) => {
-      const block = a.parentElement.closest('[role="link"]'); // X marks its links so, too: look outside
-      return !block || !article.contains(block);
-    });
-    const link = links.find((a) => a.querySelector('time')) ?? links[0];
-    const match = link?.getAttribute('href')?.match(/\/([A-Za-z0-9_]{1,20})\/status\/(\d+)/);
-    return match ? { user: match[1] === 'i' ? 'post' : match[1], id: match[2] } : null;
+    const page = location.pathname.match(/\/status\/(\d+)/)?.[1];
+    const links = [...article.querySelectorAll('a[href*="/status/"]')]
+      .filter((a) => {
+        const block = a.parentElement.closest('[role="link"]'); // X marks its links so, too: look outside
+        return !block || !article.contains(block);
+      })
+      .map((a) => ({ a, match: a.getAttribute('href')?.match(/\/([A-Za-z0-9_]{1,20})\/status\/(\d+)/) }))
+      .filter((link) => link.match);
+    const score = ({ a, match }) =>
+      (a.querySelector('time') ? 8 : 0) +
+      (match[2] === page ? 4 : 0) + // the post this page is about
+      (!a.firstElementChild && a.textContent.trim() ? 2 : 0) + // its date, as text alone
+      (a.querySelector('img') ? -2 : 0) +
+      links.filter((other) => other.match[2] === match[2]).length; // its date and its views both link to it
+    let best = null;
+    for (const link of links) if (!best || score(link) > score(best)) best = link;
+    return best ? { user: best.match[1] === 'i' ? 'post' : best.match[1], id: best.match[2] } : null;
   }
 
   function actionRow(article) {
@@ -209,13 +272,13 @@
         hovered.add(spot);
         spot.addEventListener('pointerenter', () => {
           const id = buttons.get(article)?.id;
-          if (id) lookUp(id);
+          if (id) lookUp(id, spot);
         });
       }
     }
     const open = location.pathname.match(/\/status\/(\d+)/)?.[1];
     entry.slot.classList.toggle('pms-main', open === post.id);
-    if (open === post.id) lookUp(post.id); // the post this page is about: no need to wait
+    if (open === post.id) lookUp(post.id, spot); // the post this page is about: no need to wait
   }
 
   function makeButton(post) {
@@ -288,7 +351,7 @@
       viewer = makeButton({ user: at[1] === 'i' ? 'post' : at[1], id: at[2] });
       viewer.slot.classList.add('pms-main', 'pms-viewer');
       document.body.append(viewer.slot);
-      lookUp(viewer.id);
+      lookUp(viewer.id, player);
     }
     viewer.player = player;
     viewer.item = Number(at[3]);
@@ -412,12 +475,13 @@
       // Usually already asked for while the pointer was on its way to the button.
       root.append(el('div', 'pms-note', 'Looking for the video…'));
       place();
-      await lookUp(entry.id);
+      await lookUp(entry.id, entry.player ?? entry.slot.parentElement, true);
       if (menu?.root !== root) return;
       root.replaceChildren();
     }
 
     const videos = videosOf(entry.id);
+    lastMenu = { known: posts.has(entry.id), videos: videos.length, quotes: Boolean(posts.get(entry.id)?.quoted), viewer: entry === viewer, postsKnown: posts.size };
     if (!videos.length) {
       root.append(el('div', 'pms-note', "Couldn't find a video to save. Reload the page and try again. Live videos can't be saved."));
       place();
@@ -645,6 +709,27 @@
   // ---------- for the popup ----------
 
   let lastError = '';
+  let lastMenu = null; // what the last menu found for its post: counts and yes/no only
+
+  // How the first video post's links look, as flags only, to see which one is taken as the post's own.
+  function ownLinks() {
+    const article = articles().find((a) => a.querySelector(PLAYERS));
+    if (!article) return [];
+    const page = location.pathname.match(/\/status\/(\d+)/)?.[1];
+    const chosen = identify(article)?.id;
+    return [...article.querySelectorAll('a[href*="/status/"]')].slice(0, 8).map((a) => {
+      const id = a.getAttribute('href')?.match(/\/status\/(\d+)/)?.[1];
+      return [
+        id === chosen && 'chosen',
+        id === page && 'page',
+        a.querySelector('time') && 'time',
+        !a.firstElementChild && a.textContent.trim() && 'text',
+        a.querySelector('img') && 'img',
+        a.parentElement.closest('[role="link"]') && 'inLink',
+        /\/(video|photo|analytics)/.test(a.getAttribute('href')) && a.getAttribute('href').match(/\/(video|photo|analytics)/)[1],
+      ].filter(Boolean).join(',') || '-';
+    });
+  }
 
   // How X's page is built around the first video, as element names only: no text, names or numbers.
   function layout() {
@@ -685,7 +770,21 @@
         resolve(value);
       };
       const heard = (e) => {
-        if (e.source === window && e.data?.postMediaSaver === 'pong') done({ running: true, answers: Number(e.data.answers) || 0 });
+        if (e.source === window && e.data?.postMediaSaver === 'pong') {
+          const recent = (Array.isArray(e.data.recent) ? e.data.recent : []).slice(-3).map((r) => ({
+            withVideo: Number(r?.withVideo) || 0,
+            unowned: Number(r?.unowned) || 0,
+            paths: (Array.isArray(r?.paths) ? r.paths : []).slice(0, 3).map((path) => String(path).replace(/[^\w.#]/g, '').slice(0, 300)),
+          }));
+          const seen = (Array.isArray(e.data.seen) ? e.data.seen : []).slice(-12).map((r) => ({
+            op: String(r?.op ?? '').replace(/[^\w.]/g, '').slice(0, 40),
+            how: String(r?.how ?? '').slice(0, 20),
+            type: String(r?.type ?? '').slice(0, 40),
+            size: Number(r?.size) || 0,
+            keys: (Array.isArray(r?.keys) ? r.keys : []).map((key) => String(key).replace(/\W/g, '')).slice(0, 8),
+          }));
+          done({ running: true, answers: Number(e.data.answers) || 0, recent, seen });
+        }
       };
       window.addEventListener('message', heard);
       window.postMessage({ postMediaSaver: 'ping' }, location.origin);
@@ -706,6 +805,17 @@
           version: ext.runtime.getManifest().version,
           page: onPost ? 'post' : location.pathname === '/home' ? 'home' : 'other',
           pageScript: page,
+          lastMenu,
+          lastRead,
+          ownLinks: ownLinks(),
+          // X's API calls as the page's own record has them (names and who made them), to compare with
+          // what the page script heard, and media key names in the page's own scripts.
+          requests: performance
+            .getEntriesByType('resource')
+            .filter((r) => /graphql/.test(r.name))
+            .slice(-12)
+            .map((r) => `${new URL(r.name).pathname.split('/').pop().replace(/[^\w.]/g, '').slice(0, 40)}:${r.initiatorType}`),
+          inPage: ['video_info', 'media_info', 'media_entities2', 'extended_entities'].filter((key) => [...document.scripts].some((x) => !x.src && x.textContent.includes(key))),
           postsWithVideo: [...posts.values()].filter((p) => p.videos.length).length,
           buttons,
           lastError,

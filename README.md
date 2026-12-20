@@ -37,14 +37,14 @@ Only save videos you own or have permission to use.
 
 | File | What it does |
 | --- | --- |
-| `page.js` | Runs in X's own page and reads the video addresses out of the JSON that X loads anyway. |
+| `page.js` | Runs in X's own page and reads the video addresses out of the JSON that X loads anyway (both its layout since December 2026, `media_entities2`, and the older `extended_entities`). When X shows a post without loading it, it reads them from the page itself: the props React keeps for X's video player. |
 | `content.js`, `content.css` | The button and the menu. |
 | `background.js` | Checks each request and downloads the files. MP4s come straight from `video.twimg.com`. |
 | `convert.js`, `encode-worker.js` | Make MP3s and GIFs on this computer: in Chrome in an offscreen document (`offscreen.html`), in Firefox in the background page. |
 | `popup.html`, `popup.js` | The toolbar panel. |
 | `vendor/` | [gifenc](https://github.com/mattdesl/gifenc) 1.0.3 (MIT) and [@breezystack/lamejs](https://github.com/shijinyu/lamejs) 1.2.7, a JavaScript port of [LAME](https://lame.sourceforge.io) (LGPL-3.0), both unmodified apart from gifenc's source map line. |
 
-A post that X loaded before the extension started isn't known from its JSON. Then the menu asks X's public embed service (`cdn.syndication.twimg.com`) for it, which only knows public posts. Nothing is sent anywhere else.
+If a post's video can't be found either way, the menu asks X's public embed service (`cdn.syndication.twimg.com`) for it, which only knows public posts (since December 2026 it refuses these requests). Nothing is sent anywhere else.
 
 Limits: MP3s of videos up to 20 minutes, because the whole sound is held in memory. Live videos can't be saved.
 
