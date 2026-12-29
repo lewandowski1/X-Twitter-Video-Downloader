@@ -1,18 +1,23 @@
-// Saves the files where the settings say: in the Downloads folder (the default), in a folder of the
-// user's in it, or wherever the user picks in the browser's Save As each time. MP4s are downloaded
+// Saves the files where the settings say: in the Downloads folder (the default), in a folder that the
+// user picked (Chrome, see picked.js) or named in Downloads, or wherever the browser's Save As is told
+// each time. MP4s are downloaded
 // straight from X's video server. MP3s and GIFs are made on this computer by convert.js, which needs a
 // page: in Chrome an offscreen document (offscreen.html), in Firefox this script's own background page.
 import { convert } from './convert.js';
+import { allowed, dropHandle, getHandle, openPicked, putHandle, writeTo } from './picked.js';
 import './settings.js';
 
 const ext = globalThis.browser ?? globalThis.chrome;
 const SETTINGS = globalThis.PMS_SETTINGS;
 
-// Where this download goes: a folder of the user's in Downloads goes in front of the file's name.
+// Where this download goes: a folder of the user's in Downloads goes in front of the file's name, and
+// `picked` is the folder they picked, if any.
 async function destination() {
   const stored = await ext.storage.sync.get(SETTINGS.KEY).catch(() => ({}));
   const { save, folder } = SETTINGS.normalize(stored[SETTINGS.KEY]);
-  return { ask: save === 'ask', prefix: save === 'folder' ? `${folder}/` : '' };
+  if (save === 'ask') return { ask: true, prefix: '', picked: null };
+  const { picked = null } = await ext.storage.local.get('picked').catch(() => ({}));
+  return { ask: false, prefix: save === 'folder' && !picked ? `${folder}/` : '', picked };
 }
 
 // ---------- checking what the page asks for ----------
@@ -137,12 +142,35 @@ async function convertHere(job, signal, progress) {
   return { url, release: () => URL.revokeObjectURL(url) };
 }
 
+// The file isn't lost when the picked folder can't be used: it goes to Downloads, and the page says so.
+const INSTEAD = {
+  permission: (name) => `Saved to Downloads. Chrome needs your OK again to save to “${name}”: click the extension's icon.`,
+  gone: (name) => `Saved to Downloads, because the folder “${name}” wasn't found. Click the extension's icon to choose another.`,
+};
+
+// Puts one file where it goes. Resolves with something to tell the user, if there is.
+async function put(url, name, signal, progress) {
+  const { ask, prefix, picked } = await destination();
+  if (!picked) return void (await download(url, prefix + name, signal, progress, ask));
+  const { dir, problem } = await openPicked();
+  if (problem) {
+    await download(url, name, signal, progress);
+    return INSTEAD[problem](picked.name);
+  }
+  // Chrome stops a service worker that looks idle, which a slow download can.
+  const awake = setInterval(() => ext.runtime.getPlatformInfo(), 20000);
+  try {
+    return void (await writeTo(dir, url, name, signal, progress));
+  } finally {
+    clearInterval(awake);
+  }
+}
+
 async function save(job, signal, progress) {
-  const { ask, prefix } = await destination();
-  if (job.kind === 'mp4') return download(job.url, prefix + job.name, signal, progress, ask);
+  if (job.kind === 'mp4') return put(job.url, job.name, signal, progress);
   const made = await (ext.offscreen ? convertOffscreen : convertHere)(job, signal, progress);
   try {
-    await download(made.url, prefix + job.name, signal, null, ask);
+    return await put(made.url, job.name, signal, null);
   } finally {
     await made.release();
     if (made.id) {
@@ -151,6 +179,54 @@ async function save(job, signal, progress) {
     }
   }
 }
+
+// ---------- picking a folder ----------
+
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// Opens a tab next to the one the user came from, so closing it brings them back there.
+const openTab = (url, from) =>
+  ext.tabs.create({ url, ...(from && { openerTabId: from }) }).catch(() => ext.tabs.create({ url }));
+
+const folderPage = (from, params = {}) => ext.runtime.getURL(`folder.html?${new URLSearchParams({ ...(from && { from }), ...params })}`);
+
+// "Change" in the panel; `again` asks for the permission of the folder in use once more.
+async function chooseFolder(from, again) {
+  const dir = again ? await getHandle('dir').catch(() => null) : null;
+  if (dir) await putHandle('next', dir);
+  await openTab(folderPage(from, dir ? { step: 2 } : {}), from);
+}
+
+// The user gave a folder in folder.html. Chrome takes a permission back as soon as the extension's last
+// page closes, unless the user allowed it on every visit. So close the page, see what's left of the
+// permission, and only then use the folder, or ask for the lasting permission.
+async function folderGiven(tab, from, asked) {
+  const spare = await openTab('about:blank', from);
+  await ext.tabs.remove(tab).catch(() => {});
+  await wait(600);
+  const next = await getHandle('next');
+  if (!(await allowed(next))) {
+    await ext.tabs.update(spare.id, { url: folderPage(from, { step: 2, ...(asked && { again: 1 }) }) });
+    return;
+  }
+  await putHandle('dir', next);
+  await dropHandle('next');
+  await ext.storage.local.set({ picked: { name: next.name } });
+  const stored = await ext.storage.sync.get(SETTINGS.KEY).catch(() => ({}));
+  const settings = SETTINGS.normalize(stored[SETTINGS.KEY]);
+  if (settings.save === 'ask') await ext.storage.sync.set({ [SETTINGS.KEY]: { ...settings, save: 'downloads' } });
+  if (from) await ext.tabs.update(from, { active: true }).catch(() => {});
+  await ext.tabs.remove(spare.id).catch(() => {});
+  // The panel again, to show the folder. The browser needs its window in front for that.
+  for (let tries = 0; tries < 5; tries++) {
+    await wait(200);
+    if (await ext.action.openPopup().then(() => true, () => false)) return;
+  }
+}
+
+ext.storage.onChanged.addListener((changes, area) => {
+  if (area === 'local' && changes.picked && !changes.picked.newValue) dropHandle('dir').catch(() => {});
+});
 
 // ---------- messages ----------
 
@@ -171,7 +247,7 @@ ext.runtime.onConnect.addListener((port) => {
     Promise.resolve()
       .then(() => save(readJob(msg.job), control.signal, (part) => tell({ type: 'progress', part })))
       .then(
-        () => tell({ type: 'done' }),
+        (note) => tell({ type: 'done', ...(note && { note }) }),
         (err) => tell(err?.name === 'AbortError' ? { type: 'cancelled' } : { type: 'error', message: err?.message || 'Something went wrong.' }),
       );
   });
@@ -187,6 +263,19 @@ ext.runtime.onMessage.addListener((msg, sender, reply) => {
   }
   if (msg?.type === 'sizes' && Array.isArray(msg.urls)) {
     Promise.all(msg.urls.slice(0, 24).map(sizeOf)).then(reply);
+    return true;
+  }
+  if (msg?.type === 'choose-folder') {
+    chooseFolder(Number(msg.from) || null, Boolean(msg.again)).then(() => reply({ ok: true }), (err) => reply({ error: err?.message ?? String(err) }));
+    return true;
+  }
+  if (msg?.type === 'folder-given' && sender.tab && sender.url?.startsWith(ext.runtime.getURL('folder.html'))) {
+    reply({ ok: true });
+    folderGiven(sender.tab.id, Number(msg.from) || null, Boolean(msg.asked));
+    return undefined;
+  }
+  if (msg?.type === 'folder-state') {
+    openPicked().then(({ problem = null }) => reply({ problem }), () => reply({ problem: 'gone' }));
     return true;
   }
   if (msg?.type === 'lookup' && /^\d{1,25}$/.test(msg.id)) {

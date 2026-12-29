@@ -5,7 +5,8 @@
   const CORNERS = ['top-left', 'top-right', 'bottom-left', 'bottom-right'];
   const SHOW = ['hover', 'always']; // only while the pointer is on the video, or all the time
   // Where files go: the Downloads folder, a folder in it, or wherever the user says each time (the
-  // browser's Save As). An extension can't put files anywhere else by itself.
+  // browser's Save As). In Chrome the user can also pick any folder (picked.js); that one is kept on
+  // this device, in storage.local's `picked`, and goes before the first two.
   const SAVE = ['downloads', 'folder', 'ask'];
   const FOLDER = 'X Videos';
 

@@ -1,0 +1,62 @@
+/* The page that asks for the folder (folder.html), on top of popup.css. */
+body {
+  display: grid;
+  place-items: center;
+  width: auto;
+  min-height: 100vh;
+  padding: 24px;
+  font-size: 15px;
+}
+
+main {
+  position: relative;
+  width: min(440px, 100%);
+  padding: 32px;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: var(--bg);
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.12);
+  text-align: center;
+}
+
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0 0 auto;
+  height: 45vh;
+  background: var(--brand);
+  filter: blur(90px);
+  opacity: 0.16;
+  pointer-events: none;
+}
+
+main img { filter: drop-shadow(0 6px 14px rgba(109, 40, 217, 0.4)); }
+
+.step {
+  margin-top: 14px;
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.step:empty { display: none; }
+
+h1 { margin: 6px 0 8px; font-size: 22px; }
+
+#text { color: var(--muted); text-wrap: pretty; }
+#text b { color: var(--fg); }
+
+#go {
+  justify-content: center;
+  width: 100%;
+  min-height: 46px;
+  margin-top: 22px;
+  border: 0;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+#go:disabled { opacity: 0.6; cursor: default; }
+
+#note { margin-top: 14px; font-size: 13px; text-wrap: pretty; }

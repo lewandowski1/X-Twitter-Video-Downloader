@@ -245,9 +245,110 @@ dd { margin: 0; }
 
 /* ---------- where files go ---------- */
 
-.seg.wide { display: flex; width: 100%; }
-.seg.wide label { flex: 1; }
-.seg.wide span { padding: 5px 4px; text-align: center; white-space: nowrap; }
+/* The whole card opens the folder picker: Change's ::after covers it. */
+.save-to {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 10px 9px 12px;
+  border-radius: 10px;
+  background: var(--chip);
+  transition: background 0.12s;
+}
+
+.save-to:hover { background: var(--chip-hover); }
+
+.folder-icon { flex: none; width: 24px; height: 24px; fill: var(--accent); }
+
+.where { flex: 1; min-width: 0; line-height: 1.35; }
+.where-label { color: var(--muted); font-size: 11px; }
+#folder-parent { margin-left: 6px; }
+.where-name { overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+
+.pill {
+  flex: none;
+  padding: 4px 12px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--bg);
+  box-shadow: 0 0 0 1px var(--line);
+  color: var(--fg);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.pill:hover, .save-to:hover #choose-folder { box-shadow: 0 0 0 1px var(--muted); }
+.pill.strong, .pill.reload { background: var(--brand); box-shadow: none; color: #fff; }
+.pill.strong:hover, .pill.reload:hover { filter: brightness(1.07); }
+.pill[hidden] { display: none; }
+
+#choose-folder::after { content: ""; position: absolute; inset: 0; border-radius: 10px; }
+
+/* Above the card's own click area. */
+.undo {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.undo[hidden] { display: none; }
+.undo:hover { background: var(--bg); color: var(--fg); }
+.undo svg { fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+
+.save-hint, .update { display: flex; align-items: center; gap: 10px; font-size: 12px; }
+.save-hint { margin-top: 8px; color: var(--muted); }
+.save-hint[hidden], .update[hidden] { display: none; }
+.save-hint span, .update span { flex: 1; min-width: 0; }
+
+.update { margin: 0 16px 12px; padding: 8px 10px 8px 12px; border-radius: 10px; background: var(--chip); }
+
+.switch-row { display: flex; align-items: center; gap: 9px; margin-top: 10px; cursor: pointer; }
+.switch-row input { position: absolute; opacity: 0; }
+
+.switch {
+  position: relative;
+  flex: none;
+  width: 28px;
+  height: 16px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--muted) 45%, transparent);
+  transition: background 0.15s;
+}
+
+.switch::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #fff;
+  transition: transform 0.15s;
+}
+
+.switch-row input:checked + .switch { background: var(--brand); }
+.switch-row input:checked + .switch::after { transform: translateX(12px); }
+
+.pill:focus-visible,
+.undo:focus-visible,
+.switch-row input:focus-visible + .switch {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
 
 .folder { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
 .folder[hidden] { display: none; }
@@ -264,7 +365,6 @@ dd { margin: 0; }
   font: inherit;
 }
 .folder input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
-#save-hint { margin-top: 6px; }
 
 /* ---------- links ---------- */
 

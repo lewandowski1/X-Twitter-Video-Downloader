@@ -32,7 +32,8 @@ $gecko = @"
     }
   },
 "@
-$firefoxFiles = $files | Where-Object { $_.Name -notlike 'offscreen.*' }
+# folder.html asks for a folder with Chrome's own picker, which Firefox doesn't have.
+$firefoxFiles = $files | Where-Object { $_.Name -notlike 'offscreen.*' -and $_.Name -notlike 'folder.*' }
 $manifest = [IO.File]::ReadAllText((Join-Path $root 'manifest.json'))
 $firefoxManifest = ($manifest -replace '("manifest_version": 3,\r?\n)', "`$1$gecko`n") -replace '\r?\n\s*"minimum_chrome_version": "[^"]*",', ''
 $firefoxManifest = $firefoxManifest.Replace('"service_worker": "background.js"', '"scripts": ["background.js"]').Replace(', "offscreen"', '')

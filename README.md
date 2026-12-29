@@ -27,7 +27,7 @@ It's there in X's full-screen viewer too (addresses ending in `/video/1`), where
 
 A ring around the icon shows the progress; click it to cancel. The file goes to the Downloads folder as `user-postid.mp4` and so on.
 
-**Where files go** is set under **Save to** in the toolbar panel: **Downloads** (the default), **A folder** in Downloads (named in the panel, "X Videos" unless changed), or **Ask each time**, where the browser's Save As asks for each file, so any folder works. A browser extension can't put files outside the Downloads folder without asking. A post with several videos lists them all, and so does one that quotes a post with videos.
+**Where files go** is on the **Save to** card in the toolbar panel: **Downloads** at first. In Chrome, **Change** opens a page that asks for a folder with the system's own picker, and files go straight there from then on, also after a restart. Chrome asks twice the first time: **Allow**, then **Allow on every visit** (it only offers the lasting permission the second time). It doesn't give out Desktop, Documents or Downloads themselves, but folders inside them are fine. If Chrome takes the permission back, or the folder is gone, files go to Downloads and both the page and the panel say so. Firefox has no such picker, so there **Change** names a folder inside Downloads. The arrow goes back to Downloads, and **Ask where to save each file** opens the browser's Save As every time. A post with several videos lists them all, and so does one that quotes a post with videos.
 
 Click the toolbar icon to see whether it is running on the tab and found videos there. **Support the creator** opens the donate page on nikma.xyz (Ko-fi and crypto), **Visit creator website** opens nikma.xyz and **Contact the creator on X** opens @xnikma on X (all three are in `LINKS` in `popup.js`). Under **Something not working?**, **Copy details** copies how the page is built, as element names and counts only, for reporting a problem.
 
@@ -40,6 +40,8 @@ Only save videos you own or have permission to use.
 | `page.js` | Runs in X's own page and reads the video addresses out of the JSON that X loads anyway (both its layout since December 2026, `media_entities2`, and the older `extended_entities`). When X shows a post without loading it, it reads them from the page itself: the props React keeps for X's video player. |
 | `content.js`, `content.css` | The button and the menu. |
 | `background.js` | Checks each request and downloads the files. MP4s come straight from `video.twimg.com`. |
+| `picked.js` | The folder the user picked in Chrome: keeps it, checks it and writes files in it. |
+| `folder.html`, `folder.js`, `folder.css` | The page that asks for that folder (Chrome only; left out of the Firefox zip). |
 | `convert.js`, `encode-worker.js` | Make MP3s and GIFs on this computer: in Chrome in an offscreen document (`offscreen.html`), in Firefox in the background page. |
 | `popup.html`, `popup.js` | The toolbar panel. |
 | `vendor/` | [gifenc](https://github.com/mattdesl/gifenc) 1.0.3 (MIT) and [@breezystack/lamejs](https://github.com/shijinyu/lamejs) 1.2.7, a JavaScript port of [LAME](https://lame.sourceforge.io) (LGPL-3.0), both unmodified apart from gifenc's source map line. |

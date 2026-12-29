@@ -681,6 +681,7 @@
         label(entry, `${job.kind.toUpperCase()}: ${Math.round(part * 100)}%. Click to cancel`);
       } else if (msg.type === 'done') {
         finish('done');
+        if (msg.note) toast(msg.note); // it went somewhere else than the folder in the settings
       } else if (msg.type === 'error') {
         finish('error');
         toast(msg.message);
